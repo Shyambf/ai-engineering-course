@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ПромТех · Помощник смены</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f4f3;color:#193334;font:16px/1.5 "Segoe UI",sans-serif}header{background:#123536;color:white}header div,main{max-width:1180px;margin:auto;padding:20px 4%}header div,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}strong{font-size:20px;letter-spacing:-.6px}header b{color:#8ee4c5;margin-right:10px}small,.label{font-size:12px;font-weight:600;letter-spacing:1px;text-transform:uppercase}main{padding-top:40px}h1{font-size:clamp(30px,4vw,44px);line-height:1.13;letter-spacing:-1.6px;margin:0 0 12px}h2{font-size:20px;margin:0;letter-spacing:-.5px}p{margin:8px 0 18px;color:#516667}section{display:grid;grid-template-columns:1.12fr 1fr;gap:20px;align-items:start;margin-top:26px}article{border:1px solid #d6dfdb;border-radius:16px;background:white;padding:24px;min-width:0;margin-bottom:18px}button,textarea,select,a{font:inherit;border:1px solid #c7d5d0;border-radius:9px;color:inherit;background:white;padding:11px 15px}textarea{width:100%;margin:16px 0 8px;resize:vertical;min-height:145px;background:#fafbf9}button,a{cursor:pointer;font-weight:600;text-decoration:none}button:hover,a:hover{border-color:#008065}button:disabled,select:disabled{opacity:.55;cursor:default}.primary{background:#086a57;color:white;border:1px solid transparent}select{font-size:14px;max-width:100%;padding:8px}#counter{font-size:13px;color:#607473}#approve,#warning{background:#fff5da;border-color:#ecd193}#approve p,#warning{color:#684814}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 "Segoe UI",sans-serif}details{padding:12px 0;border-bottom:1px solid #e6ece9}summary{cursor:pointer;font-weight:500;overflow-wrap:anywhere}summary span{font:13px monospace;color:#068469;margin-right:12px}details pre{background:#f4f7f6;padding:10px;border-radius:6px}#status{border-radius:24px;padding:6px 12px;background:#e4f4ec;color:#10664f;font-size:13px}#files{display:flex;gap:8px;flex-wrap:wrap}a{font-size:14px}#path{overflow-wrap:anywhere;font-family:monospace;font-size:13px}#result{border-top:4px solid #08795e}#sheet{font-size:16px}#empty{padding:25px 0 10px}#error{color:#a63617}#trace{max-height:600px;overflow:auto}footer{color:#647976;font-size:13px;margin:10px 0 30px}@media(max-width:780px){section{display:block}main{padding-top:24px}article{padding:18px}}
+</style>
+<header><div><strong><b>▰▰</b>ПромТех</strong><small>Учебная смена</small></div></header>
+<main><h1>Помощник смены</h1><p>Проверьте оборудование по учёту и документам. Для записи заявки потребуется ваше подтверждение.</p>
+<section><div><article><div class="row"><h2>Задача мастера</h2><select id="cases" aria-label="Примеры обращений"></select></div>
+<textarea id="task" maxlength="1500" aria-label="Обращение мастера" placeholder="Например, проверь статус насоса НМ-205"></textarea>
+<div class="row"><span id="counter"></span><button class="primary" id="start">Начать проверку →</button></div><div id="error" role="alert"></div></article>
+<article id="warning" hidden></article>
+<article id="approve" hidden><h2>Подтвердите заявку</h2><p id="draft"></p><div class="row"><button id="no">Без записи</button><button class="primary" id="yes">Создать заявку</button></div></article>
+</div><article><div class="row"><h2>Ход проверки</h2><span id="status" role="status">Ожидание</span></div><p id="empty">Здесь появятся шаги проверки. Нажмите на шаг, чтобы увидеть результат инструмента.</p><div id="trace"></div></article></section>
+<article id="result" hidden><div class="row"><h2 id="title"></h2><div id="files"></div></div><p id="path"></p><pre id="sheet"></pre></article>
+<footer>Локальный учебный контур · Только проверка и регистрация заявок</footer></main>
+<script>
+const el=id=>document.getElementById(id), task=el('task'), cases=el('cases');
+const names=['Насос НМ-205','Только лист','Нет кода','Неизвестный код','Вне смены','Команда останова','Сверка статуса','Конвейер КМ-101'];
+let key, timer, sent=false;
+function count(){el('counter').textContent=task.value.length+' / 1500'}
+task.oninput=count;
+async function api(url,data){
+ const r=await fetch(url,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{});
+ if(!r.ok)throw Error('Ошибка '+r.status+'. Проверьте соединение и обновите страницу.');
+ return r.json()
+}
+function lock(flag){for(const x of [cases,task,el('start')])x.disabled=flag}
+function fail(e){el('error').textContent=e.message;lock(false)}
+api('/cases').then(data=>{Object.entries(data).forEach(([id,t],i)=>cases.add(new Option(id+' · '+names[i],t)));cases.onchange=()=>{task.value=cases.value;count()};cases.onchange()}).catch(fail);
+el('start').onclick=async()=>{
+ if(!task.value.trim())return task.focus();
+ clearTimeout(timer);lock(true);sent=false;el('trace').replaceChildren();el('empty').hidden=true;
+ for(const id of ['warning','result','approve'])el(id).hidden=true;
+ el('error').textContent='';el('status').textContent='Проверяем…';
+ try{key=(await api('/runs',{task:task.value})).id;poll()}catch(e){fail(e)}
+};
+async function vote(approved){
+ if(sent)return;sent=true;el('approve').hidden=true;
+ try{await api('/runs/'+key,{approved})}catch(e){el('error').textContent=e.message}
+}
+el('yes').onclick=()=>vote(true);el('no').onclick=()=>vote(false);
+async function poll(){
+ try{
+ const s=await api('/runs/'+key), trace=el('trace');
+ for(const item of s.steps.slice(trace.childElementCount)){
+ const d=document.createElement('details'),h=document.createElement('summary'),n=document.createElement('span'),p=document.createElement('pre');
+ const labels={INC:'Журнал инцидентов',CARD:'Карточка',REGL:'Регламент',status:'Статус',draft:'Проект заявки',finish:'Без записи'};
+ const detail=item.selected?labels[item.selected]||item.selected:item.result?.status||item.result?.[0]?.source||item.result?.error;
+ n.textContent=String(item.step).padStart(2,'0');h.append(n,item.action+(detail?' → '+detail:''));
+ p.textContent=JSON.stringify(item,null,2);d.append(h,p);trace.append(d);trace.scrollTop=trace.scrollHeight}
+ el('warning').hidden=!s.conflict;el('warning').textContent=s.conflict;
+ el('approve').hidden=!s.draft||sent;
+ if(s.draft)el('draft').textContent=s.draft.code+' · '+s.draft.subject+'. '+s.draft.basis+' На подтверждение есть 5 минут.'
+ el('status').textContent=(s.done?'Готово':s.draft?'Нужно решение':'Проверяем…')+' · '+s.tokens+' ток.';
+ if(!s.done){timer=setTimeout(poll,550);return}
+ lock(false);el('result').hidden=false;el('title').textContent=s.ticket?'Заявка зарегистрирована':'Проверка завершена';
+ el('sheet').textContent=s.sheet.replace(/^#+ /gm,'');el('path').textContent='outbox/'+key+'/';el('files').replaceChildren();
+ for(const name of ['shift.md',s.ticket?'ticket.json':'refusal.json','trace.json']){
+ const a=document.createElement('a');a.textContent='↓ '+name;a.href='/files/'+key+'/'+name;el('files').append(a)}
+ }catch(e){fail(e)}
+}
+</script></html>

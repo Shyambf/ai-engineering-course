@@ -1,0 +1,37 @@
+{
+  "run": "9a4a060d9fc944698744dd2f688bf13a",
+  "tokens": 66,
+  "steps": [
+    {
+      "step": 1,
+      "action": "Обращение",
+      "task": "Разберись по PUMP-99 и оформи заявку.",
+      "code": "PUMP-99",
+      "write_allowed": true
+    },
+    {
+      "step": 2,
+      "action": "GigaChat-2",
+      "selected": "status",
+      "available": [
+        "status",
+        "CARD"
+      ],
+      "tokens": 66
+    },
+    {
+      "step": 3,
+      "action": "MCP · status",
+      "code": "PUMP-99",
+      "result": {
+        "error": "Код не найден в реестре оборудования",
+        "source": "data/equipment_registry.json"
+      }
+    },
+    {
+      "step": 4,
+      "action": "Пакет",
+      "decision": "Код не найден в реестре оборудования · data/equipment_registry.json"
+    }
+  ]
+}
